@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use gtk::{
     gio::{DesktopAppInfo, Icon, ThemedIcon},
-    glib::GString,
+    glib::{self, GString},
     prelude::AppInfoExt,
 };
 use lazy_regex::{Lazy, Regex, lazy_regex};
@@ -212,12 +212,137 @@ impl App {
     pub fn from_desktop_file<P: AsRef<Path>>(file_path: P) -> Result<App> {
         let file_path = file_path.as_ref();
 
-        let desktop_entry = DesktopAppInfo::from_filename(file_path).with_context(|| {
-            format!(
-                "unable to load desktop app info from {}",
-                file_path.to_string_lossy()
-            )
-        })?;
+        if let Some(desktop_entry) = DesktopAppInfo::from_filename(file_path) {
+            return Self::from_desktop_app_info(file_path, &desktop_entry);
+        }
+
+        // Fallback for host .desktop files whose TryExec/Exec binary isn't inside the Flatpak sandbox PATH
+        let key_file = glib::KeyFile::new();
+        key_file
+            .load_from_file(file_path, glib::KeyFileFlags::NONE)
+            .with_context(|| {
+                format!(
+                    "unable to load desktop keyfile from {}",
+                    file_path.to_string_lossy()
+                )
+            })?;
+
+        const GROUP: &str = "Desktop Entry";
+        if key_file.boolean(GROUP, "Hidden").unwrap_or(false)
+            || key_file.string(GROUP, "Type").ok().as_deref() != Some("Application")
+        {
+            bail!("not a visible Application desktop entry");
+        }
+
+        let id = key_file
+            .string(GROUP, "X-Flatpak")
+            .ok()
+            .or_else(|| key_file.string(GROUP, "X-AppImage-Identifier").ok())
+            .map(String::from)
+            .or_else(|| Some(file_path.file_stem()?.to_string_lossy().to_string()))
+            .context("unable to get ID of desktop file")?;
+
+        if let Some(reason) = APP_ID_BLOCKLIST.get(id.as_str()) {
+            debug!("Skipping {id} because it's blocklisted ({reason})");
+            bail!("{id} is blocklisted (reason: {reason})")
+        }
+
+        let exec = key_file
+            .string(GROUP, "X-ExecLocation")
+            .ok()
+            .or_else(|| key_file.string(GROUP, "Exec").ok());
+        let is_flatpak = exec
+            .as_deref()
+            .is_some_and(|exec| exec.starts_with("/usr/bin/flatpak run"));
+        let commandline = exec
+            .as_deref()
+            .and_then(|exec| {
+                RE_ENV_FILTER
+                    .captures(exec)
+                    .and_then(|captures| captures.get(1))
+                    .map(|capture| capture.as_str())
+                    .or(Some(exec))
+            })
+            .map(str::to_string);
+
+        let executable_name = commandline.clone().map(|cmdline| {
+            RE_FLATPAK_FILTER
+                .captures(&cmdline)
+                .and_then(|captures| captures.get(1))
+                .map(|capture| capture.as_str().to_string())
+                .unwrap_or(cmdline)
+                .split(' ')
+                .nth(0)
+                .unwrap_or_default()
+                .split('/')
+                .nth_back(0)
+                .unwrap_or_default()
+                .to_string()
+        });
+
+        if let Some(executable_name) = &executable_name {
+            if DESKTOP_EXEC_BLOCKLIST.contains(&executable_name.as_str()) {
+                debug!("Skipping {id} because its executable {executable_name} blocklisted…");
+                bail!("{id}'s executable {executable_name} is blocklisted")
+            }
+        }
+
+        let icon: Icon = key_file
+            .string(GROUP, "Icon")
+            .ok()
+            .map(|icon_str| {
+                let s = icon_str.as_str();
+                if s.starts_with('/') {
+                    gtk::gio::FileIcon::new(&gtk::gio::File::for_path(s)).into()
+                } else {
+                    ThemedIcon::from_names(&[s, "generic-process"]).into()
+                }
+            })
+            .unwrap_or_else(|| ThemedIcon::new("generic-process").into());
+
+        let display_name = key_file
+            .locale_string(GROUP, "Name", None)
+            .ok()
+            .or_else(|| key_file.string(GROUP, "Name").ok())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| id.clone());
+
+        let description = key_file
+            .locale_string(GROUP, "Comment", None)
+            .ok()
+            .or_else(|| key_file.string(GROUP, "Comment").ok())
+            .map(|s| s.to_string());
+
+        let is_snap = key_file.has_key(GROUP, "X-SnapInstanceName").unwrap_or(false);
+        let is_appimage = key_file
+            .has_key(GROUP, "X-AppImage-Identifier")
+            .unwrap_or(false);
+
+        let containerization = if is_flatpak {
+            Containerization::Flatpak
+        } else if is_snap {
+            Containerization::Snap
+        } else if is_appimage {
+            Containerization::AppImage
+        } else {
+            Containerization::None
+        };
+
+        Ok(App {
+            processes: Vec::new(),
+            commandline,
+            executable_name,
+            display_name,
+            description,
+            icon,
+            id: Some(id),
+            read_bytes_from_dead_processes: 0,
+            write_bytes_from_dead_processes: 0,
+            containerization,
+        })
+    }
+
+    fn from_desktop_app_info(file_path: &Path, desktop_entry: &DesktopAppInfo) -> Result<App> {
 
         let id = desktop_entry
             .string("X-Flatpak") // is there a X-Flatpak section?

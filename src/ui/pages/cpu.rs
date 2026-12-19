@@ -47,6 +47,8 @@ mod imp {
         #[template_child]
         pub thread_box: TemplateChild<gtk::FlowBox>,
         #[template_child]
+        pub current_speed: TemplateChild<adw::ActionRow>,
+        #[template_child]
         pub max_speed: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub logical_cpus: TemplateChild<adw::ActionRow>,
@@ -60,6 +62,8 @@ mod imp {
         pub virtualization: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub architecture: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub governor: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub temperature: TemplateChild<ResGraphBox>,
         pub thread_graphs: RefCell<Vec<ResGraphBox>>,
@@ -115,12 +119,14 @@ mod imp {
                 total_cpu: Default::default(),
                 thread_box: Default::default(),
                 max_speed: Default::default(),
+                current_speed: Default::default(),
                 logical_cpus: Default::default(),
                 physical_cpus: Default::default(),
                 sockets: Default::default(),
                 uptime: Default::default(),
                 virtualization: Default::default(),
                 architecture: Default::default(),
+                governor: Default::default(),
                 temperature: Default::default(),
                 thread_graphs: Default::default(),
                 uses_progress_bar: Cell::new(true),
@@ -304,6 +310,13 @@ impl ResCPU {
         imp.architecture
             .set_subtitle(&cpu_info.architecture.unwrap_or_else(|| i18n("N/A")));
 
+        let governor = std::fs::read_to_string("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| i18n("N/A"));
+        imp.governor.set_subtitle(&governor);
+
         if let Some(model_name) = cpu_info.model_name {
             imp.set_tab_detail_string(&model_name);
         }
@@ -390,6 +403,14 @@ impl ResCPU {
 
         let mut percentage_string = convert_fraction(display_fraction, true);
         imp.total_cpu.set_subtitle(&percentage_string);
+
+        let valid_freqs: Vec<u64> = frequencies.iter().flatten().copied().collect();
+        if !valid_freqs.is_empty() {
+            let avg_freq = valid_freqs.iter().sum::<u64>() as f64 / valid_freqs.len() as f64;
+            imp.current_speed.set_subtitle(&convert_frequency(avg_freq));
+        } else {
+            imp.current_speed.set_subtitle(&i18n("N/A"));
+        }
 
         imp.old_total_usage.set(new_total_usage);
 

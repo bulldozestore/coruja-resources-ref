@@ -75,6 +75,8 @@ mod imp {
         #[template_child]
         pub resources_sidebar: TemplateChild<ResStackSidebar>,
         #[template_child]
+        pub top_view_stack: TemplateChild<adw::ViewStack>,
+        #[template_child]
         pub content_stack: TemplateChild<gtk::Stack>,
         #[template_child]
         pub cpu: TemplateChild<ResCPU>,
@@ -83,15 +85,19 @@ mod imp {
         #[template_child]
         pub apps: TemplateChild<ResApplications>,
         #[template_child]
-        pub apps_page: TemplateChild<gtk::StackPage>,
+        pub apps_view_page: TemplateChild<adw::ViewStackPage>,
         #[template_child]
         pub apps_search_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub processes: TemplateChild<ResProcesses>,
         #[template_child]
-        pub processes_page: TemplateChild<gtk::StackPage>,
+        pub processes_view_page: TemplateChild<adw::ViewStackPage>,
         #[template_child]
         pub processes_search_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub meter_graph_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub meter_bar_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub memory: TemplateChild<ResMemory>,
         #[template_child]
@@ -126,13 +132,16 @@ mod imp {
                 battery_pages: RefCell::default(),
                 split_view: TemplateChild::default(),
                 resources_sidebar: TemplateChild::default(),
+                top_view_stack: TemplateChild::default(),
                 content_stack: TemplateChild::default(),
                 apps: TemplateChild::default(),
-                apps_page: TemplateChild::default(),
+                apps_view_page: TemplateChild::default(),
                 apps_search_button: TemplateChild::default(),
                 processes: TemplateChild::default(),
-                processes_page: TemplateChild::default(),
+                processes_view_page: TemplateChild::default(),
                 processes_search_button: TemplateChild::default(),
+                meter_graph_button: TemplateChild::default(),
+                meter_bar_button: TemplateChild::default(),
                 cpu: TemplateChild::default(),
                 cpu_page: TemplateChild::default(),
                 memory: TemplateChild::default(),
@@ -171,10 +180,7 @@ mod imp {
 
             // Devel Profile
             if PROFILE == "Devel" {
-                obj.add_css_class("devel");
-                obj.set_title(Some(
-                    format!("{} ({})", obj.title().unwrap_or_default(), VERSION).trim(),
-                ));
+                // Keep clean window title and styling without diagonal devel stripes
             }
 
             // Load latest window state
@@ -266,8 +272,8 @@ impl MainWindow {
         imp.resources_sidebar.set_stack(&imp.content_stack);
 
         if ARGS.disable_process_monitoring {
-            self.remove_page(imp.apps_page.child().downcast_ref().unwrap());
-            self.remove_page(imp.processes_page.child().downcast_ref().unwrap());
+            imp.apps_view_page.set_visible(false);
+            imp.processes_view_page.set_visible(false);
         } else {
             *imp.apps_context.borrow_mut() = AppsContext::new(
                 gpus.iter()
@@ -338,10 +344,52 @@ impl MainWindow {
             .bidirectional()
             .build();
 
+        let current_meter = crate::utils::settings::SETTINGS.sidebar_meter_type();
+        imp.meter_graph_button
+            .set_active(current_meter == crate::utils::settings::SidebarMeterType::Graph);
+        imp.meter_bar_button
+            .set_active(current_meter == crate::utils::settings::SidebarMeterType::ProgressBar);
+
+        imp.meter_graph_button.connect_toggled(|btn| {
+            if btn.is_active() {
+                let _ = crate::utils::settings::SETTINGS
+                    .set_sidebar_meter_type(crate::utils::settings::SidebarMeterType::Graph);
+            }
+        });
+        imp.meter_bar_button.connect_toggled(|btn| {
+            if btn.is_active() {
+                let _ = crate::utils::settings::SETTINGS
+                    .set_sidebar_meter_type(crate::utils::settings::SidebarMeterType::ProgressBar);
+            }
+        });
+        crate::utils::settings::SETTINGS.connect_sidebar_meter_type(clone!(
+            #[weak]
+            imp,
+            move |meter_type| {
+                imp.meter_graph_button
+                    .set_active(meter_type == crate::utils::settings::SidebarMeterType::Graph);
+                imp.meter_bar_button
+                    .set_active(meter_type == crate::utils::settings::SidebarMeterType::ProgressBar);
+            }
+        ));
+
+        imp.top_view_stack.connect_visible_child_name_notify(clone!(
+            #[weak]
+            imp,
+            move |stack| {
+                let name = stack.visible_child_name();
+                imp.apps_search_button
+                    .set_visible(name.as_deref() == Some("apps"));
+                imp.processes_search_button
+                    .set_visible(name.as_deref() == Some("processes"));
+            }
+        ));
+
         imp.content_stack.connect_visible_child_notify(clone!(
             #[weak]
             imp,
             move |_| {
+                imp.top_view_stack.set_visible_child_name("performance");
                 // close the split view if we're in "mobile layout" and the user has clicked on an element
                 if imp.split_view.is_collapsed() {
                     imp.split_view.set_show_sidebar(false);
@@ -391,11 +439,16 @@ impl MainWindow {
     }
 
     fn get_selected_page(&self) -> Option<Widget> {
-        self.imp()
-            .content_stack
-            .visible_child()
-            .and_downcast::<adw::ToolbarView>()
-            .and_then(|toolbar| toolbar.content())
+        let imp = self.imp();
+        match imp.top_view_stack.visible_child_name().as_deref() {
+            Some("apps") => Some(imp.apps.get().upcast()),
+            Some("processes") => Some(imp.processes.get().upcast()),
+            _ => imp
+                .content_stack
+                .visible_child()
+                .and_downcast::<adw::ToolbarView>()
+                .and_then(|toolbar| toolbar.content()),
+        }
     }
 
     pub fn shortcut_toggle_search(&self) {
@@ -1243,22 +1296,11 @@ impl MainWindow {
 
         let title_widget = adw::WindowTitle::new(window_title, window_subtitle);
 
-        let sidebar_button = gtk::ToggleButton::new();
-        sidebar_button.set_icon_name("sidebar-show-symbolic");
-        imp.split_view
-            .bind_property("collapsed", &sidebar_button, "visible")
-            .sync_create()
-            .build();
-        imp.split_view
-            .bind_property("show-sidebar", &sidebar_button, "active")
-            .sync_create()
-            .bidirectional()
-            .build();
-
         let header_bar = adw::HeaderBar::new();
         header_bar.add_css_class("flat");
+        header_bar.set_show_start_title_buttons(false);
+        header_bar.set_show_end_title_buttons(false);
         header_bar.set_title_widget(Some(&title_widget));
-        header_bar.pack_start(&sidebar_button);
 
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&header_bar);

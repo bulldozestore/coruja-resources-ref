@@ -14,18 +14,23 @@
           <object class="GtkScrolledWindow">
             <child>
               <object class="AdwClamp">
-                <property name="maximum-size">768</property>
+                <property name="maximum-size">1280</property>
                 <child>
                   <object class="GtkBox">
-                    <property name="margin-top">24</property>
-                    <property name="margin-bottom">24</property>
+                    <property name="margin-top">12</property>
+                    <property name="margin-bottom">12</property>
                     <property name="margin-start">16</property>
                     <property name="margin-end">16</property>
-                    <property name="spacing">24</property>
-                    <property name="orientation">vertical</property>
+                    <property name="spacing">16</property>
+                    <property name="orientation">horizontal</property>
                     <property name="hexpand">true</property>
                     <property name="valign">start</property>
                     <property name="vexpand">true</property>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">16</property>
+                        <property name="hexpand">true</property>
                     <child>
                       <object class="AdwPreferencesGroup">
                         <property name="title" translatable="yes">Usage</property>
@@ -37,9 +42,35 @@
                         </child>
                       </object>
                     </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">16</property>
+                        <property name="width-request">280</property>
+                        <property name="hexpand">false</property>
                     <child>
                       <object class="AdwPreferencesGroup" id="properties">
                         <property name="title" translatable="yes">Properties</property>
+                        <child>
+                          <object class="AdwActionRow" id="available_ram">
+                            <property name="title">Disponível</property>
+                            <style>
+                              <class name="property"/>
+                            </style>
+                            <property name="subtitle-selectable">true</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwActionRow" id="cached_ram">
+                            <property name="title">Em cache</property>
+                            <style>
+                              <class name="property"/>
+                            </style>
+                            <property name="subtitle-selectable">true</property>
+                          </object>
+                        </child>
                         <child>
                           <object class="AdwActionRow" id="slots_used">
                             <property name="title" translatable="yes">Slots Used</property>
@@ -85,6 +116,8 @@
                             <property name="subtitle-selectable">true</property>
                           </object>
                         </child>
+                      </object>
+                    </child>
                       </object>
                     </child>
                   </object>

@@ -269,15 +269,15 @@ impl Application {
 
     fn show_about_dialog(&self) {
         let about = adw::AboutDialog::builder()
-            .application_name(i18n("Resources"))
+            .application_name("Coruja Task Monitor")
             .application_icon(config::APP_ID)
             .issue_url("https://github.com/nokyan/resources/issues")
-            .developer_name("nokyan")
+            .developer_name("Coruja Task Monitor (baseado em Resources / nokyan)")
             .developers(vec!["nokyan <hello@nokyan.net>"])
             .artists(["Avhiren"])
             .license_type(gtk::License::Gpl30)
             .version(config::VERSION)
-            .website("https://apps.gnome.org/app/net.nokyan.Resources/")
+            .website("https://corujataskmonitor.pages.dev")
             .build();
 
         // Translator credits. Replace "translator-credits" with your name/username, and optionally an email or URL.

@@ -30,6 +30,8 @@ mod imp {
         #[template_child]
         pub label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub percent_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub detail_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub usage_label: TemplateChild<gtk::Label>,
@@ -53,6 +55,7 @@ mod imp {
 
         pub primary_ord: Cell<u32>,
         pub secondary_ord: Cell<u32>,
+        pub show_percent: Cell<bool>,
     }
 
     impl ResStackSidebarItem {
@@ -126,6 +129,11 @@ mod imp {
             self.progress_bar.set_fraction(usage / highest_value);
 
             self.graph.push_data_point(usage);
+
+            if self.show_percent.get() {
+                let pct = (usage * 100.0).clamp(0.0, 100.0).round() as u32;
+                self.percent_label.set_label(&format!("{pct}%"));
+            }
         }
 
         gstring_getter_setter!(tab_id);
@@ -136,6 +144,7 @@ mod imp {
             Self {
                 image: Default::default(),
                 label: Default::default(),
+                percent_label: Default::default(),
                 progress_bar: Default::default(),
                 graph: Default::default(),
                 detail_label: Default::default(),
@@ -148,6 +157,7 @@ mod imp {
                 tab_id: Default::default(),
                 primary_ord: Default::default(),
                 secondary_ord: Default::default(),
+                show_percent: Default::default(),
             }
         }
     }
@@ -222,6 +232,8 @@ impl ResStackSidebarItem {
             .graph
             .set_locked_max_y(locked_max_y.then_some(1.0));
         this.imp().graph.set_height_request(64);
+        this.imp().show_percent.set(locked_max_y);
+        this.imp().percent_label.set_visible(locked_max_y);
 
         this.imp().detail_label.set_visible(!detail.is_empty());
 

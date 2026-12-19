@@ -34,7 +34,7 @@
       <summary>Show virtual network interfaces such as Docker interfaces</summary>
     </key>
     <key name="sidebar-details" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Show usage details in the sidebar</summary>
     </key>
     <key name="sidebar-description" type="b">

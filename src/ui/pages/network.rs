@@ -52,6 +52,10 @@ mod imp {
         pub link: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub link_speed: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub ipv4_address: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub ipv6_address: TemplateChild<adw::ActionRow>,
         pub old_received_bytes: Cell<Option<usize>>,
         pub old_sent_bytes: Cell<Option<usize>>,
         pub last_timestamp: Cell<SystemTime>,
@@ -121,6 +125,8 @@ mod imp {
                 network_name: Default::default(),
                 link: Default::default(),
                 link_speed: Default::default(),
+                ipv4_address: Default::default(),
+                ipv6_address: Default::default(),
                 uses_progress_bar: Cell::new(true),
                 main_graph_color: glib::Bytes::from_static(&super::ResNetwork::MAIN_GRAPH_COLOR),
                 icon: RefCell::new(ThemedIcon::new("unknown-network-type-symbolic").into()),
@@ -337,6 +343,14 @@ impl ResNetwork {
         let link_speed = network_data.inner.link_speed();
 
         let imp = self.imp();
+
+        if let Some(iface) = network_data.inner.interface_name.to_str() {
+            let (ipv4, ipv6) = get_ip_addresses(iface);
+            imp.ipv4_address
+                .set_subtitle(&ipv4.unwrap_or_else(|| i18n("N/A")));
+            imp.ipv6_address
+                .set_subtitle(&ipv6.unwrap_or_else(|| i18n("N/A")));
+        }
         let time_passed = SystemTime::now()
             .duration_since(imp.last_timestamp.get())
             .map_or(1.0f64, |timestamp| timestamp.as_secs_f64());
@@ -418,4 +432,46 @@ impl ResNetwork {
 
         imp.last_timestamp.set(SystemTime::now());
     }
+}
+
+fn get_ip_addresses(iface: &str) -> (Option<String>, Option<String>) {
+    let mut ipv4: Option<String> = None;
+    let mut ipv6: Option<String> = None;
+
+    unsafe {
+        let mut ifaddrs: *mut libc::ifaddrs = std::ptr::null_mut();
+        if libc::getifaddrs(&mut ifaddrs) != 0 || ifaddrs.is_null() {
+            return (None, None);
+        }
+
+        let mut curr = ifaddrs;
+        while !curr.is_null() {
+            let ifa = &*curr;
+            if !ifa.ifa_name.is_null() && !ifa.ifa_addr.is_null() {
+                if let Ok(name) = std::ffi::CStr::from_ptr(ifa.ifa_name).to_str() {
+                    if name == iface {
+                        let family = (*ifa.ifa_addr).sa_family as i32;
+                        if family == libc::AF_INET && ipv4.is_none() {
+                            let sa = &*(ifa.ifa_addr as *const libc::sockaddr_in);
+                            let ip = std::net::Ipv4Addr::from(u32::from_be(sa.sin_addr.s_addr));
+                            ipv4 = Some(ip.to_string());
+                        } else if family == libc::AF_INET6 {
+                            let sa = &*(ifa.ifa_addr as *const libc::sockaddr_in6);
+                            let ip = std::net::Ipv6Addr::from(sa.sin6_addr.s6_addr);
+                            if !ip.is_unicast_link_local() {
+                                ipv6 = Some(ip.to_string());
+                            } else if ipv6.is_none() {
+                                ipv6 = Some(ip.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            curr = ifa.ifa_next;
+        }
+
+        libc::freeifaddrs(ifaddrs);
+    }
+
+    (ipv4, ipv6)
 }

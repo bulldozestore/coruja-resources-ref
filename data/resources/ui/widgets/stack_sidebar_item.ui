@@ -28,6 +28,18 @@
                 <property name="ellipsize">end</property>
               </object>
             </child>
+            <child>
+              <object class="GtkLabel" id="percent_label">
+                <property name="xalign">1</property>
+                <property name="halign">end</property>
+                <property name="visible">false</property>
+                <style>
+                  <class name="numeric"/>
+                  <class name="caption-heading"/>
+                  <class name="accent"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
         <child>
@@ -37,6 +49,7 @@
             <property name="ellipsize">end</property>
             <style>
               <class name="caption"/>
+              <class name="dim-label"/>
             </style>
           </object>
         </child>
@@ -46,7 +59,8 @@
             <property name="hexpand">1</property>
             <property name="ellipsize">end</property>
             <style>
-              <class name="subtitle"/>
+              <class name="caption"/>
+              <class name="numeric"/>
             </style>
           </object>
         </child>

@@ -35,6 +35,10 @@ mod imp {
         #[template_child]
         pub properties: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
+        pub available_ram: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub cached_ram: TemplateChild<adw::ActionRow>,
+        #[template_child]
         pub slots_used: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub speed: TemplateChild<adw::ActionRow>,
@@ -92,6 +96,8 @@ mod imp {
                 swap: Default::default(),
                 authentication_banner: Default::default(),
                 properties: Default::default(),
+                available_ram: Default::default(),
+                cached_ram: Default::default(),
                 slots_used: Default::default(),
                 speed: Default::default(),
                 form_factor: Default::default(),
@@ -299,9 +305,15 @@ impl ResMemory {
         let MemoryData {
             total_mem,
             available_mem,
+            cached_mem,
             total_swap,
             free_swap,
         } = memdata;
+
+        imp.available_ram
+            .set_subtitle(&convert_storage(available_mem as f64, false));
+        imp.cached_ram
+            .set_subtitle(&convert_storage(cached_mem as f64, false));
 
         let used_mem = total_mem.saturating_sub(available_mem);
         let used_swap = total_swap.saturating_sub(free_swap);

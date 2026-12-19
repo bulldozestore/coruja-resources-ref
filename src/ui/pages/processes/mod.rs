@@ -1212,7 +1212,7 @@ impl ResProcesses {
 
         name_col.set_resizable(true);
 
-        name_col.set_expand(true);
+        name_col.set_fixed_width(220);
 
         name_col_factory.connect_setup(clone!(
             #[weak(rename_to = this)]

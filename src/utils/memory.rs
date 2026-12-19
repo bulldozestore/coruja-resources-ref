@@ -46,12 +46,15 @@ static RE_SWAP_TOTAL: Lazy<Regex> = lazy_regex!(r"SwapTotal:\s*(\d*) kB");
 
 static RE_SWAP_FREE: Lazy<Regex> = lazy_regex!(r"SwapFree:\s*(\d*) kB");
 
+static RE_CACHED: Lazy<Regex> = lazy_regex!(r"(?m)^Cached:\s*(\d*) kB");
+
 static RE_NUM_MEMORY_DEVICES: Lazy<Regex> = lazy_regex!(r"MEMORY_ARRAY_NUM_DEVICES=(\d*)");
 
 #[derive(Debug, Clone, Copy)]
 pub struct MemoryData {
     pub total_mem: usize,
     pub available_mem: usize,
+    pub cached_mem: usize,
     pub total_swap: usize,
     pub free_swap: usize,
 }
@@ -127,9 +130,17 @@ impl MemoryData {
                     })
             })?;
 
+        let cached_mem = RE_CACHED
+            .captures(&proc_mem)
+            .and_then(|c| c.get(1))
+            .and_then(|m| m.as_str().parse::<usize>().ok())
+            .map(|int| int.saturating_mul(1024))
+            .unwrap_or(0);
+
         let memory_data = Self {
             total_mem,
             available_mem,
+            cached_mem,
             total_swap,
             free_swap,
         };
